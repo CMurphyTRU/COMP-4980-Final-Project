@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 01da3dcf01737d14c882d00860616256, type: 3}
+  m_Name: DesertShape
+  m_EditorClassIdentifier: Assembly-CSharp::ShapeSettings
+  planetRadius: 1000
+  noiseLayers:
+  - enabled: 1
+    useFirstLayerAsMask: 0
+    noiseSettings:
+      simpleNoiseSettings:
+        strength: 0.03
+        numLayers: 3
+        baseRoughness: 2
+        roughness: 2
+        persistence: 0.4
+        centre: {x: 2851.1404, y: 9378.172, z: 4564.0728}
+        minValue: 0.6
+  - enabled: 1
+    useFirstLayerAsMask: 0
+    noiseSettings:
+      simpleNoiseSettings:
+        strength: 0.1
+        numLayers: 4
+        baseRoughness: 5
+        roughness: 2.2
+        persistence: 0.5
+        centre: {x: 8276.68, y: 7114.7793, z: 6602.242}
+        minValue: 1.03

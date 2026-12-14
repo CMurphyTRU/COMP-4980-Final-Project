@@ -7,6 +7,23 @@ public class Planet : MonoBehaviour
     [Range(2, 256)]
     public int resolution = 10;
 
+    [Range(1, 32)]
+    public int chunksPerFace = 16;
+    
+    [Header("Chunk LOD")]
+    public Transform playerCamera;
+    public bool enableChunkLOD = true;
+    public float lodUpdateInterval = 0.25f;
+    private float lodTimer;
+    public float ultraDetailDistance = 100f;
+    public float highDetailDistance = 200f;
+    public float mediumDetailDistance = 400f;
+    public float lowDetailDistance = 800f;
+
+    [Header("Terrain Collision")]
+    public bool enableCollision = true;
+    public float collisionDistance = 200f;
+
 
     // controls whether or not the planet should be automatically rebuilt when planet settings are changed
     public bool autoUpdate = true;
@@ -36,6 +53,7 @@ public class Planet : MonoBehaviour
     [SerializeField, HideInInspector]
     private MeshFilter[] meshFilters;
     private TerrainFace[] terrainFaces;
+    private Transform terrainRoot;
 
     // builds the planet
     private void Start()
@@ -49,47 +67,201 @@ public class Planet : MonoBehaviour
         Debug.Log($"Simplex noise generation time: {stopwatch.Elapsed.TotalMilliseconds:F3} ms");
     }
 
+    private void Update()
+    {
+        if (!enableChunkLOD || playerCamera == null)
+        {
+            return;
+        }
+
+        if (terrainFaces == null)
+        {
+            return;
+        }
+
+        lodTimer += Time.deltaTime;
+
+        if (lodTimer >= lodUpdateInterval)
+        {
+            lodTimer = 0f;
+
+            UpdateChunkLOD();
+        }
+    }
+
+    void UpdateChunkLOD()
+    {
+        foreach (TerrainFace chunk in terrainFaces)
+        {
+            Vector3 chunkCenter =
+                transform.TransformPoint(chunk.GetCenter());
+
+            float distance =
+                Vector3.Distance(playerCamera.position, chunkCenter);
+
+            int newResolution;
+
+            if (distance < ultraDetailDistance)
+            {
+                newResolution = 129;
+            }
+            else if (distance < highDetailDistance)
+            {
+                newResolution = 65;
+            }
+            else if (distance < mediumDetailDistance)
+            {
+                newResolution = 33;
+            }
+            else if (distance < lowDetailDistance)
+            {
+                newResolution = 17;
+            }
+            else
+            {
+                newResolution = 9;
+            }
+
+            bool needsCollider =
+                enableCollision && distance < collisionDistance;
+
+            if (!needsCollider)
+            {
+                chunk.SetCollider(false);
+            }
+
+            chunk.SetResolution(newResolution);
+
+            if (needsCollider)
+            {
+                chunk.SetCollider(true);
+            }
+        }
+    }
+
     // prepares the generators and either creates or reuses the six cube-face meshes based on if meshfilters is empty or not
-    private void Initialize()
+    void Initialize()
     {
         shapeGenerator.UpdateSettings(shapeSettings);
         colorGenerator.UpdateSettings(colorSettings);
 
-        if (meshFilters == null || meshFilters.Length == 0)
+        if (terrainRoot == null)
         {
-            meshFilters = new MeshFilter[6];
+            terrainRoot = transform.Find("Terrain");
         }
 
-        terrainFaces = new TerrainFace[6];
-
-        // array containing the six directions of the faces of the original cube
-        Vector3[] directions =
+        // Remove previously generated terrain.
+        if (terrainRoot != null)
         {
-            Vector3.up, Vector3.down, Vector3.left,
-            Vector3.right, Vector3.forward, Vector3.back
-        };
+            MeshFilter[] oldFilters =
+                terrainRoot.GetComponentsInChildren<MeshFilter>();
 
-
-        for (int i = 0; i < directions.Length; i++)
-        {
-            // creates the meshes if they do not already exist
-            if (meshFilters[i] == null)
+            foreach (MeshFilter filter in oldFilters)
             {
-                GameObject meshObject = new GameObject("mesh");
-                meshObject.transform.parent = transform;
-                meshObject.AddComponent<MeshRenderer>();
-                meshFilters[i] = meshObject.AddComponent<MeshFilter>();
-                meshFilters[i].sharedMesh = new Mesh();
+                if (Application.isPlaying)
+                    Destroy(filter.sharedMesh);
+                else
+                    DestroyImmediate(filter.sharedMesh);
             }
 
-            meshFilters[i].GetComponent<MeshRenderer>().sharedMaterial = colorSettings.planetMaterial;
-            terrainFaces[i] = new TerrainFace(shapeGenerator, meshFilters[i].sharedMesh, resolution, directions[i]);
+            terrainRoot.gameObject.SetActive(false);
 
-            // only renders the selected face in the inspector
-            bool renderFace = faceRenderMask == FaceRenderMask.All || (int)faceRenderMask - 1 == i;
-            meshFilters[i].gameObject.SetActive(renderFace);
+            if (Application.isPlaying)
+                Destroy(terrainRoot.gameObject);
+            else
+                DestroyImmediate(terrainRoot.gameObject);
+        }
+
+        // Create a parent for all terrain chunks.
+        GameObject root = new GameObject("Terrain");
+
+        terrainRoot = root.transform;
+        terrainRoot.SetParent(transform, false);
+
+        int totalChunks =
+            6 * chunksPerFace * chunksPerFace;
+
+        meshFilters = new MeshFilter[totalChunks];
+        terrainFaces = new TerrainFace[totalChunks];
+
+        Vector3[] directions =
+        {
+            Vector3.up,
+            Vector3.down,
+            Vector3.left,
+            Vector3.right,
+            Vector3.forward,
+            Vector3.back
+        };
+
+        string[] faceNames =
+        {
+            "Top", "Bottom", "Left",
+            "Right", "Front", "Back"
+        };
+
+        float chunkSize = 1f / chunksPerFace;
+
+        int index = 0;
+
+        // Loop through the six cube faces.
+        for (int face = 0; face < 6; face++)
+        {
+            GameObject faceObject =
+                new GameObject(faceNames[face]);
+
+            faceObject.transform.SetParent(
+                terrainRoot, false
+            );
+
+            // Create a grid of chunks on each face.
+            for (int y = 0; y < chunksPerFace; y++)
+            {
+                for (int x = 0; x < chunksPerFace; x++)
+                {
+                    GameObject chunkObject =
+                        new GameObject($"Chunk {x}, {y}");
+
+                    chunkObject.transform.SetParent(
+                        faceObject.transform, false
+                    );
+
+                    MeshRenderer renderer =
+                        chunkObject.AddComponent<MeshRenderer>();
+
+                    renderer.sharedMaterial =
+                        colorSettings.planetMaterial;
+
+                    MeshFilter filter =
+                        chunkObject.AddComponent<MeshFilter>();
+
+                    filter.sharedMesh = new Mesh();
+
+                    MeshCollider collider = chunkObject.AddComponent<MeshCollider>();
+
+                    collider.enabled = false;
+
+                    meshFilters[index] = filter;
+
+                    Vector2 offset = new Vector2(
+                        x * chunkSize,
+                        y * chunkSize
+                    );
+
+                    terrainFaces[index] = new TerrainFace(shapeGenerator,filter.sharedMesh,resolution,directions[face],offset,chunkSize,collider);
+
+                    index++;
+                }
+            }
+
+            bool renderFace =
+                faceRenderMask == FaceRenderMask.All
+                || (int)faceRenderMask - 1 == face;
+
+            faceObject.SetActive(renderFace);
         }
     }
+
 
     // builds or rebuilds the planet geometry and updates its material colors
     public void GeneratePlanet()
@@ -120,17 +292,16 @@ public class Planet : MonoBehaviour
     }
 
     // constructs the face meshes and passes the bounds of the elevations to the color generator
-    private void GenerateMesh()
+    void GenerateMesh()
     {
-        for (int i = 0; i < meshFilters.Length; i++)
+        for (int i = 0; i < terrainFaces.Length; i++)
         {
-            if (meshFilters[i].gameObject.activeSelf)
-            {
-                terrainFaces[i].ConstructMesh();
-            }
+            terrainFaces[i].ConstructMesh();
         }
 
-        colorGenerator.UpdateElevation(shapeGenerator.ElevationMinMax);
+        colorGenerator.UpdateElevation(
+            shapeGenerator.ElevationMinMax
+        );
     }
 
     // builds the gradient used by the planet material

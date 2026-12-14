@@ -1,67 +1,157 @@
 using UnityEngine;
+using System.Collections.Generic;
 
-// Creates one square mesh face, projects it onto a sphere, and applies terrain displacement.
 internal sealed class TerrainFace
 {
-    // Helper objects that control terrain shape and surface colors.
-    private readonly ShapeGenerator shapeGenerator;
-    private readonly Mesh mesh;
-    private readonly int resolution;
-    private readonly Vector3 localUp;
-    private readonly Vector3 axisA;
-    private readonly Vector3 axisB;
+    ShapeGenerator shapeGenerator;
+    Mesh mesh;
+    int resolution;
 
-    // Defines the orientation of the face and two perpendicular axes across its surface.
-    public TerrainFace(ShapeGenerator shapeGenerator, Mesh mesh, int resolution, Vector3 localUp)
+    Vector3 localUp;
+    Vector3 axisA;
+    Vector3 axisB;
+
+    Vector2 offset;
+    float size;
+
+    
+
+    MeshCollider meshCollider;
+
+    public TerrainFace(ShapeGenerator shapeGenerator,Mesh mesh,int resolution,Vector3 localUp,Vector2 offset,float size, MeshCollider meshCollider)
     {
         this.shapeGenerator = shapeGenerator;
         this.mesh = mesh;
         this.resolution = resolution;
         this.localUp = localUp;
-        axisA = new Vector3(localUp.y, localUp.z, localUp.x);
+
+        this.offset = offset;
+        this.size = size;
+
+        this.meshCollider = meshCollider;
+
+        axisA = new Vector3(
+            localUp.y,
+            localUp.z,
+            localUp.x
+        );
+
         axisB = Vector3.Cross(localUp, axisA);
     }
 
-    // Generates the vertices and triangle indices for this face and recalculates the normals.
     public void ConstructMesh()
     {
-        Vector3[] vertices = new Vector3[resolution * resolution];
+        Vector3[] vertices =
+            new Vector3[resolution * resolution];
 
-        // Every grid cell contains two triangles which requires six vertex indices.
-        int[] triangles = new int[(resolution - 1) * (resolution - 1) * 6];
-        int triangleIndex = 0;
+        int[] triangles =
+            new int[(resolution - 1) *
+                    (resolution - 1) * 6];
+
+        int triIndex = 0;
 
         for (int y = 0; y < resolution; y++)
         {
             for (int x = 0; x < resolution; x++)
             {
-                int vertexIndex = x + y * resolution;
+                int i = x + y * resolution;
 
-                // Convert grid coordinates into the 0-1 range for both face axes.
                 Vector2 percent = new Vector2(x, y) / (resolution - 1);
 
-                // Map the grid to a cube face, normalize it onto a sphere, then displace it.
-                Vector3 pointOnCube = localUp + (percent.x - 0.5f) * 2f * axisA + (percent.y - 0.5f) * 2f * axisB;
-                vertices[vertexIndex] = shapeGenerator.CalculatePointOnPlanet(pointOnCube.normalized);
+                percent = offset + percent * size;
 
-                // Connect each grid cell to two triangles, except along the final row/column.
-                if (x < resolution - 1 && y < resolution - 1)
+                Vector3 pointOnUnitCube = localUp + (percent.x - 0.5f) * 2f * axisA + (percent.y - 0.5f) * 2f * axisB;
+
+                Vector3 pointOnUnitSphere =
+                    pointOnUnitCube.normalized;
+
+                vertices[i] = shapeGenerator.CalculatePointOnPlanet(pointOnUnitSphere);
+
+                if (x != resolution - 1 &&y != resolution - 1)
                 {
-                    triangles[triangleIndex] = vertexIndex;
-                    triangles[triangleIndex + 1] = vertexIndex + resolution + 1;
-                    triangles[triangleIndex + 2] = vertexIndex + resolution;
-                    triangles[triangleIndex + 3] = vertexIndex;
-                    triangles[triangleIndex + 4] = vertexIndex + 1;
-                    triangles[triangleIndex + 5] = vertexIndex + resolution + 1;
-                    triangleIndex += 6;
+                    triangles[triIndex] = i;
+                    triangles[triIndex + 1] = i + resolution + 1;
+                    triangles[triIndex + 2] = i + resolution;
+
+                    triangles[triIndex + 3] = i;
+                    triangles[triIndex + 4] = i + 1;
+                    triangles[triIndex + 5] = i + resolution + 1;
+
+                    triIndex += 6;
                 }
             }
         }
 
-        // Replace the old geometry and recalculate the lighting normals.
+        if (meshCollider.enabled)
+        {
+            meshCollider.sharedMesh = null;
+        }
+
         mesh.Clear();
+
+        if (vertices.Length > 65535)
+        {
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        }
+        else
+        {
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt16;
+        }
+
         mesh.vertices = vertices;
         mesh.triangles = triangles;
+
         mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        if (meshCollider.enabled)
+        {
+            meshCollider.sharedMesh = mesh;
+        }
+    }
+
+    public int GetResolution()
+    {
+        return resolution;
+    }
+
+    public Vector3 GetCenter()
+    {
+        Vector2 percent = offset + Vector2.one * size * 0.5f;
+
+        Vector3 pointOnUnitCube = localUp + (percent.x - 0.5f) * 2f * axisA + (percent.y - 0.5f) * 2f * axisB;
+
+        return shapeGenerator.CalculatePointOnPlanet(pointOnUnitCube.normalized);
+    }
+
+    public void SetResolution(int newResolution)
+    {
+        if (resolution == newResolution)
+        {
+            return;
+        }
+
+        resolution = newResolution;
+
+        ConstructMesh();
+    }
+
+    public void SetCollider(bool enabled)
+    {
+        if (meshCollider.enabled == enabled)
+        {
+            return;
+        }
+
+        if (enabled)
+        {
+            meshCollider.sharedMesh = mesh;
+            meshCollider.enabled = true;
+        }
+        else
+        {
+            meshCollider.enabled = false;
+            meshCollider.sharedMesh = null;
+        }
     }
 }
