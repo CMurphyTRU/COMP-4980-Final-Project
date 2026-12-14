@@ -107,8 +107,4 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
-Assets/Planets/Desert/Materials/Ground093A_8K-PNG_Color.png
-Assets/Scenes/SampleScene.unity
-Assets/Planets/Desert/Materials/Ground093A_8K-PNG_NormalGL.png
-Assets/Scenes/SampleScene.unity
-/Assets/Scenes
+

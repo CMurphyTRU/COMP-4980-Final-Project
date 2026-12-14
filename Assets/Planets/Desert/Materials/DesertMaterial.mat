@@ -87,7 +87,7 @@ Material:
     - _Tiling: 0.1
     - _WaterLevel: 0.1
     m_Colors:
-    - _elevationMinMax: {r: 1000, g: 1081.9867, b: 0, a: 0}
+    - _elevationMinMax: {r: 1000, g: 1087.2815, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6651268218742249059
